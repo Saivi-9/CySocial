@@ -72,6 +72,13 @@ router.get("/services", (req, res) => {
     acc[s.category] = (acc[s.category] ?? 0) + 1;
     return acc;
   }, {});
+  const servicesByCategory = filtered.reduce<Record<string, string[]>>((acc, s) => {
+    if (!acc[s.category]) {
+      acc[s.category] = [];
+    }
+    acc[s.category].push(s.slug);
+    return acc;
+  }, {});
 
   res.json({
     agency: "CySocial",
@@ -79,6 +86,7 @@ router.get("/services", (req, res) => {
     supportedLocales: ["tr", "en", "ru", "ar"],
     categories: Array.from(new Set(AGENCY_SERVICES.map((s) => s.category))),
     categoryCounts,
+    servicesByCategory,
     totalServices: filtered.length,
     bilingualServiceCount,
     totalDeliverables,
@@ -97,6 +105,7 @@ router.get("/services/:slug", (req, res) => {
   res.json({
     agency: "CySocial",
     supportedLocales: ["tr", "en", "ru", "ar"],
+    bilingualSupport: match.bilingualSupport,
     deliverableCount: match.deliverables.length,
     service: match,
   });

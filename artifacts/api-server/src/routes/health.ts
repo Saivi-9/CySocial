@@ -79,6 +79,7 @@ router.get("/services", (req, res) => {
     acc[s.category].push(s.slug);
     return acc;
   }, {});
+  const deliverablesIndex = Array.from(new Set(filtered.flatMap((s) => s.deliverables))).sort();
 
   res.json({
     agency: "CySocial",
@@ -87,11 +88,28 @@ router.get("/services", (req, res) => {
     categories: Array.from(new Set(AGENCY_SERVICES.map((s) => s.category))),
     categoryCounts,
     servicesByCategory,
+    deliverablesIndex,
     totalServices: filtered.length,
     bilingualServiceCount,
     totalDeliverables,
     averageDeliverablesPerService,
     services: filtered,
+  });
+});
+
+router.get("/deliverables", (_req, res) => {
+  const deliverables = Array.from(new Set(AGENCY_SERVICES.flatMap((s) => s.deliverables)))
+    .sort()
+    .map((deliverable) => ({
+      deliverable,
+      services: AGENCY_SERVICES.filter((s) => (s.deliverables as readonly string[]).includes(deliverable)).map(
+        (s) => s.slug,
+      ),
+    }));
+  res.json({
+    agency: "CySocial",
+    totalDeliverables: deliverables.length,
+    deliverables,
   });
 });
 

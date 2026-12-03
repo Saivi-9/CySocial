@@ -8,11 +8,14 @@ router.get("/healthz", (_req, res) => {
   res.json(data);
 });
 
+const AGENCY_NAME = "CySocial";
+const SUPPORTED_LOCALES = ["tr", "en", "ru", "ar"] as const;
+
 router.get("/meta", (_req, res) => {
   res.json({
-    service: "CySocial Agency API",
+    service: `${AGENCY_NAME} Agency API`,
     status: "ok",
-    supportedLocales: ["tr", "en", "ru", "ar"],
+    supportedLocales: SUPPORTED_LOCALES,
   });
 });
 
@@ -46,6 +49,7 @@ const AGENCY_SERVICES = [
 router.get("/services", (req, res) => {
   const rawCategory = typeof req.query.category === "string" ? req.query.category.trim().toLowerCase() : "";
   const rawQuery = typeof req.query.q === "string" ? req.query.q.trim().toLowerCase() : "";
+  const rawDeliverable = typeof req.query.deliverable === "string" ? req.query.deliverable.trim().toLowerCase() : "";
   const rawBilingual = typeof req.query.bilingual === "string" ? req.query.bilingual.trim().toLowerCase() : "";
   const parsedMinDeliverables = typeof req.query.minDeliverables === "string" ? Number.parseInt(req.query.minDeliverables, 10) : 0;
   const minDeliverables = Number.isFinite(parsedMinDeliverables) && parsedMinDeliverables > 0 ? parsedMinDeliverables : 0;
@@ -56,12 +60,14 @@ router.get("/services", (req, res) => {
       (rawBilingual === "true" && s.bilingualSupport) ||
       (rawBilingual === "false" && !s.bilingualSupport);
     const matchesMinDeliverables = s.deliverables.length >= minDeliverables;
+    const matchesDeliverable =
+      !rawDeliverable || s.deliverables.some((d) => d.toLowerCase().includes(rawDeliverable));
     const matchesQuery =
       !rawQuery ||
       s.slug.toLowerCase().includes(rawQuery) ||
       s.category.toLowerCase().includes(rawQuery) ||
       s.deliverables.some((d) => d.toLowerCase().includes(rawQuery));
-    return matchesCategory && matchesBilingual && matchesMinDeliverables && matchesQuery;
+    return matchesCategory && matchesBilingual && matchesMinDeliverables && matchesDeliverable && matchesQuery;
   });
 
   const totalDeliverables = filtered.reduce((acc, s) => acc + s.deliverables.length, 0);
@@ -82,9 +88,9 @@ router.get("/services", (req, res) => {
   const deliverablesIndex = Array.from(new Set(filtered.flatMap((s) => s.deliverables))).sort();
 
   res.json({
-    agency: "CySocial",
+    agency: AGENCY_NAME,
     region: "Northern Cyprus (KKTC)",
-    supportedLocales: ["tr", "en", "ru", "ar"],
+    supportedLocales: SUPPORTED_LOCALES,
     categories: Array.from(new Set(AGENCY_SERVICES.map((s) => s.category))),
     categoryCounts,
     servicesByCategory,
@@ -97,17 +103,30 @@ router.get("/services", (req, res) => {
   });
 });
 
-router.get("/deliverables", (_req, res) => {
+router.get("/deliverables", (req, res) => {
+  const rawQuery = typeof req.query.q === "string" ? req.query.q.trim().toLowerCase() : "";
+  const rawService = typeof req.query.service === "string" ? req.query.service.trim().toLowerCase() : "";
+
   const deliverables = Array.from(new Set(AGENCY_SERVICES.flatMap((s) => s.deliverables)))
     .sort()
-    .map((deliverable) => ({
-      deliverable,
-      services: AGENCY_SERVICES.filter((s) => (s.deliverables as readonly string[]).includes(deliverable)).map(
-        (s) => s.slug,
-      ),
-    }));
+    .map((deliverable) => {
+      const services = AGENCY_SERVICES.filter((s) =>
+        (s.deliverables as readonly string[]).includes(deliverable),
+      ).map((s) => s.slug);
+      return {
+        deliverable,
+        serviceCount: services.length,
+        services,
+      };
+    })
+    .filter((entry) => {
+      const matchesQuery = !rawQuery || entry.deliverable.toLowerCase().includes(rawQuery);
+      const matchesService = !rawService || entry.services.some((slug) => slug === rawService);
+      return matchesQuery && matchesService;
+    });
+
   res.json({
-    agency: "CySocial",
+    agency: AGENCY_NAME,
     totalDeliverables: deliverables.length,
     deliverables,
   });
@@ -120,11 +139,13 @@ router.get("/services/:slug", (req, res) => {
     res.status(404).json({ error: "Service not found", slug: normalizedSlug });
     return;
   }
+  const relatedServices = AGENCY_SERVICES.filter((s) => s.slug !== match.slug).map((s) => s.slug);
   res.json({
-    agency: "CySocial",
-    supportedLocales: ["tr", "en", "ru", "ar"],
+    agency: AGENCY_NAME,
+    supportedLocales: SUPPORTED_LOCALES,
     bilingualSupport: match.bilingualSupport,
     deliverableCount: match.deliverables.length,
+    relatedServices,
     service: match,
   });
 });

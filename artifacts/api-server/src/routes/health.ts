@@ -10,12 +10,27 @@ router.get("/healthz", (_req, res) => {
 
 const AGENCY_NAME = "CySocial";
 const SUPPORTED_LOCALES = ["tr", "en", "ru", "ar"] as const;
+const LOCALE_METADATA = [
+  { code: "tr", name: "Turkish", nativeName: "Türkçe", dir: "ltr", isDefault: true },
+  { code: "en", name: "English", nativeName: "English", dir: "ltr", isDefault: false },
+  { code: "ru", name: "Russian", nativeName: "Русский", dir: "ltr", isDefault: false },
+  { code: "ar", name: "Arabic", nativeName: "العربية", dir: "rtl", isDefault: false },
+] as const;
 
 router.get("/meta", (_req, res) => {
   res.json({
     service: `${AGENCY_NAME} Agency API`,
     status: "ok",
     supportedLocales: SUPPORTED_LOCALES,
+  });
+});
+
+router.get("/locales", (_req, res) => {
+  res.json({
+    agency: AGENCY_NAME,
+    totalLocales: LOCALE_METADATA.length,
+    rtlLocales: LOCALE_METADATA.filter((l) => l.dir === "rtl").map((l) => l.code),
+    locales: LOCALE_METADATA,
   });
 });
 
@@ -129,6 +144,29 @@ router.get("/deliverables", (req, res) => {
     agency: AGENCY_NAME,
     totalDeliverables: deliverables.length,
     deliverables,
+  });
+});
+
+router.get("/services/summary", (_req, res) => {
+  const totalServices = AGENCY_SERVICES.length;
+  const totalDeliverables = AGENCY_SERVICES.reduce((acc, s) => acc + s.deliverables.length, 0);
+  const bilingualServices = AGENCY_SERVICES.filter((s) => s.bilingualSupport).length;
+  const categories = Array.from(new Set(AGENCY_SERVICES.map((s) => s.category))).map((category) => {
+    const items = AGENCY_SERVICES.filter((s) => s.category === category);
+    return {
+      category,
+      serviceCount: items.length,
+      deliverableCount: items.reduce((acc, s) => acc + s.deliverables.length, 0),
+      slugs: items.map((s) => s.slug),
+    };
+  });
+
+  res.json({
+    agency: AGENCY_NAME,
+    totalServices,
+    totalDeliverables,
+    bilingualCoveragePct: totalServices > 0 ? Math.round((bilingualServices / totalServices) * 100) : 0,
+    categories,
   });
 });
 

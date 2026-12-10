@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { validateContactInquiry } from './lib/contact-validation';
 
 // ─── Language Content ────────────────────────────────────────────────────────
 
@@ -278,17 +279,12 @@ export default function App() {
   };
 
   // ── Form handling ──
-  const validateForm = () => {
-    const errs: Record<string,string> = {};
-    if (!formState.name.trim()) errs.name = lang === 'tr' ? 'Ad zorunludur' : 'Name is required';
-    if (!formState.email.match(/^[^@]+@[^@]+\.[^@]+$/)) errs.email = lang === 'tr' ? 'Geçerli e-posta girin' : 'Enter a valid email';
-    if (!formState.message.trim()) errs.message = lang === 'tr' ? 'Mesaj zorunludur' : 'Message is required';
-    return errs;
-  };
+  const validateForm = () => validateContactInquiry(formState, lang);
   const submitForm = (e: { preventDefault: () => void }) => {
     e.preventDefault();
     const errs = validateForm();
     if (Object.keys(errs).length > 0) { setFormErrors(errs); return; }
+    setFormErrors({});
     setFormSuccess(true);
     setFormState({ name:'', email:'', phone:'', service:'', message:'' });
   };
@@ -867,7 +863,8 @@ export default function App() {
                 </div>
                 <div className="form-row">
                   <div className="form-field">
-                    <input type="tel" placeholder={lang==='tr'?'Telefon (opsiyonel)':'Phone (optional)'} value={formState.phone} onChange={e => setFormState(s => ({...s,phone:e.target.value}))} />
+                    <input className={formErrors.phone?'error':''} type="tel" placeholder={lang==='tr'?'Telefon (opsiyonel)':'Phone (optional)'} value={formState.phone} onChange={e => setFormState(s => ({...s,phone:e.target.value}))} onBlur={() => { const e = validateForm(); setFormErrors(prev => ({...prev, phone: e.phone||''})); }} />
+                    {formErrors.phone && <span className="field-error">{formErrors.phone}</span>}
                   </div>
                   <div className="form-field">
                     <select value={formState.service} onChange={e => setFormState(s => ({...s,service:e.target.value}))}>

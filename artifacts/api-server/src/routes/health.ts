@@ -34,6 +34,19 @@ router.get("/locales", (_req, res) => {
   });
 });
 
+router.get("/locales/:code", (req, res) => {
+  const normalizedCode = req.params.code.trim().toLowerCase();
+  const locale = LOCALE_METADATA.find((l) => l.code === normalizedCode);
+  if (!locale) {
+    res.status(404).json({ error: "Locale not supported", code: normalizedCode });
+    return;
+  }
+  res.json({
+    agency: AGENCY_NAME,
+    locale,
+  });
+});
+
 const AGENCY_SERVICES = [
   {
     slug: "social-media-management",
@@ -144,6 +157,25 @@ router.get("/deliverables", (req, res) => {
     agency: AGENCY_NAME,
     totalDeliverables: deliverables.length,
     deliverables,
+  });
+});
+
+router.get("/categories", (_req, res) => {
+  const categories = Array.from(new Set(AGENCY_SERVICES.map((s) => s.category))).map((category) => {
+    const items = AGENCY_SERVICES.filter((s) => s.category === category);
+    return {
+      category,
+      serviceCount: items.length,
+      bilingualCount: items.filter((s) => s.bilingualSupport).length,
+      deliverables: Array.from(new Set(items.flatMap((s) => s.deliverables))).sort(),
+      services: items.map((s) => s.slug),
+    };
+  });
+
+  res.json({
+    agency: AGENCY_NAME,
+    totalCategories: categories.length,
+    categories,
   });
 });
 

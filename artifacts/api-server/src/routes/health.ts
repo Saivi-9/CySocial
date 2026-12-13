@@ -182,6 +182,7 @@ router.get("/categories", (_req, res) => {
 router.get("/services/summary", (_req, res) => {
   const totalServices = AGENCY_SERVICES.length;
   const totalDeliverables = AGENCY_SERVICES.reduce((acc, s) => acc + s.deliverables.length, 0);
+  const uniqueDeliverablesCount = new Set(AGENCY_SERVICES.flatMap((s) => s.deliverables)).size;
   const bilingualServices = AGENCY_SERVICES.filter((s) => s.bilingualSupport).length;
   const categories = Array.from(new Set(AGENCY_SERVICES.map((s) => s.category))).map((category) => {
     const items = AGENCY_SERVICES.filter((s) => s.category === category);
@@ -197,8 +198,27 @@ router.get("/services/summary", (_req, res) => {
     agency: AGENCY_NAME,
     totalServices,
     totalDeliverables,
+    uniqueDeliverablesCount,
     bilingualCoveragePct: totalServices > 0 ? Math.round((bilingualServices / totalServices) * 100) : 0,
     categories,
+  });
+});
+
+router.get("/services/search", (req, res) => {
+  const query = typeof req.query.q === "string" ? req.query.q.trim().toLowerCase() : "";
+  const matches = AGENCY_SERVICES.map((service) => {
+    const matchedFields: Array<"slug" | "category" | "deliverables"> = [];
+    if (!query || service.slug.toLowerCase().includes(query)) matchedFields.push("slug");
+    if (!query || service.category.toLowerCase().includes(query)) matchedFields.push("category");
+    if (!query || service.deliverables.some((d) => d.toLowerCase().includes(query))) matchedFields.push("deliverables");
+    return { service, matchedFields };
+  }).filter((item) => !query || item.matchedFields.length > 0);
+
+  res.json({
+    agency: AGENCY_NAME,
+    query,
+    matchCount: matches.length,
+    matches,
   });
 });
 

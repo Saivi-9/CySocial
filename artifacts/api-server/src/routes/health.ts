@@ -222,6 +222,21 @@ router.get("/services/search", (req, res) => {
   });
 });
 
+router.get("/services/matrix", (_req, res) => {
+  const deliverableCountByCategory = AGENCY_SERVICES.reduce<Record<string, number>>((acc, s) => {
+    acc[s.category] = (acc[s.category] ?? 0) + s.deliverables.length;
+    return acc;
+  }, {});
+  const bilingualSlugs = AGENCY_SERVICES.filter((s) => s.bilingualSupport).map((s) => s.slug);
+
+  res.json({
+    agency: AGENCY_NAME,
+    totalCategories: Object.keys(deliverableCountByCategory).length,
+    deliverableCountByCategory,
+    bilingualSlugs,
+  });
+});
+
 router.get("/services/:slug", (req, res) => {
   const normalizedSlug = req.params.slug.trim().toLowerCase();
   const match = AGENCY_SERVICES.find((s) => s.slug === normalizedSlug);

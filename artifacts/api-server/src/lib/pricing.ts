@@ -22,6 +22,33 @@ export interface AgencyPackageView extends AgencyPackageDefinition {
   annualDiscountPct: number;
 }
 
+export interface PackageComparisonRow {
+  id: AgencyPackageDefinition["id"];
+  localizedName: string;
+  popular: boolean;
+  effectiveMonthlyPrice: number;
+  annualTotal: number;
+  annualSavings: number;
+  annualDiscountPct: number;
+  socialAccountsLimit: number | null;
+  monthlyPostsLimit: number | null;
+  featuresCount: number;
+  pricePerPost: number | null;
+}
+
+export interface PackageComparisonResult {
+  billing: BillingCycle;
+  locale: SupportedLocale;
+  totalCompared: number;
+  recommendedId: AgencyPackageDefinition["id"] | null;
+  lowestEffectiveMonthlyPrice: number;
+  highestEffectiveMonthlyPrice: number;
+  maxAnnualSavings: number;
+  packages: PackageComparisonRow[];
+}
+
+const SUPPORTED_PACKAGE_LOCALES: readonly SupportedLocale[] = ["tr", "en", "ru", "ar"];
+
 export const AGENCY_PACKAGES: readonly AgencyPackageDefinition[] = [
   {
     id: "starter",
@@ -110,4 +137,72 @@ export function getPackageById(id: string, billing?: unknown): AgencyPackageView
     return null;
   }
   return toPackageView(match, normalizeBillingCycle(billing));
+}
+
+export function normalizePackageLocale(raw?: unknown): SupportedLocale {
+  if (typeof raw === "string") {
+    const normalized = raw.trim().toLowerCase();
+    if ((SUPPORTED_PACKAGE_LOCALES as readonly string[]).includes(normalized)) {
+      return normalized as SupportedLocale;
+    }
+  }
+  return "tr";
+}
+
+function parsePackageIds(raw?: unknown): string[] {
+  const items = Array.isArray(raw)
+    ? raw.flatMap((entry) => (typeof entry === "string" ? entry.split(",") : []))
+    : typeof raw === "string"
+      ? raw.split(",")
+      : [];
+  return Array.from(new Set(items.map((item) => item.trim().toLowerCase()).filter(Boolean)));
+}
+
+export function comparePackages(options?: {
+  billing?: unknown;
+  locale?: unknown;
+  ids?: unknown;
+}): PackageComparisonResult {
+  const billing = normalizeBillingCycle(options?.billing);
+  const locale = normalizePackageLocale(options?.locale);
+  const requestedIds = parsePackageIds(options?.ids);
+  const selected =
+    requestedIds.length > 0
+      ? AGENCY_PACKAGES.filter((pkg) => requestedIds.includes(pkg.id))
+      : AGENCY_PACKAGES;
+
+  const rows: PackageComparisonRow[] = selected.map((pkg) => {
+    const view = toPackageView(pkg, billing);
+    return {
+      id: view.id,
+      localizedName: view.name[locale],
+      popular: view.popular,
+      effectiveMonthlyPrice: view.effectiveMonthlyPrice,
+      annualTotal: view.annualTotal,
+      annualSavings: view.annualSavings,
+      annualDiscountPct: view.annualDiscountPct,
+      socialAccountsLimit: view.socialAccountsLimit,
+      monthlyPostsLimit: view.monthlyPostsLimit,
+      featuresCount: view.featuresCount,
+      pricePerPost:
+        view.monthlyPostsLimit && view.monthlyPostsLimit > 0
+          ? Number((view.effectiveMonthlyPrice / view.monthlyPostsLimit).toFixed(2))
+          : null,
+    };
+  });
+
+  const prices = rows.map((row) => row.effectiveMonthlyPrice);
+  const savings = rows.map((row) => row.annualSavings);
+  const recommended = rows.find((row) => row.popular) ?? null;
+
+  return {
+    billing,
+    locale,
+    totalCompared: rows.length,
+    recommendedId: recommended ? recommended.id : null,
+    lowestEffectiveMonthlyPrice: prices.length > 0 ? Math.min(...prices) : 0,
+    highestEffectiveMonthlyPrice: prices.length > 0 ? Math.max(...prices) : 0,
+    maxAnnualSavings: savings.length > 0 ? Math.max(...savings) : 0,
+    packages: rows,
+  };
 }

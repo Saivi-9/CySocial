@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { getPackageById, listPackages } from "../lib/pricing";
+import { comparePackages, getPackageById, listPackages } from "../lib/pricing";
 
 const router: IRouter = Router();
 
@@ -18,6 +18,20 @@ router.get("/packages", (req, res) => {
     billing: result.billing,
     totalPackages: result.packages.length,
     packages: result.packages,
+  });
+});
+
+router.get("/packages/compare", (req, res) => {
+  const comparison = comparePackages({
+    billing: req.query.billing,
+    locale: req.query.locale,
+    ids: req.query.ids,
+  });
+
+  res.json({
+    agency: "CySocial",
+    currency: "TRY",
+    ...comparison,
   });
 });
 

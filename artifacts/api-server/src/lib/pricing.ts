@@ -47,6 +47,21 @@ export interface PackageComparisonResult {
   packages: PackageComparisonRow[];
 }
 
+export interface PackageRecommendationCriteria {
+  socialAccounts: number;
+  monthlyPosts: number;
+  maxMonthlyBudget: number | null;
+}
+
+export interface PackageRecommendationResult {
+  billing: BillingCycle;
+  locale: SupportedLocale;
+  criteria: PackageRecommendationCriteria;
+  recommended: PackageComparisonRow | null;
+  withinBudget: boolean;
+  fallbackReason: string | null;
+}
+
 const SUPPORTED_PACKAGE_LOCALES: readonly SupportedLocale[] = ["tr", "en", "ru", "ar"];
 
 export const AGENCY_PACKAGES: readonly AgencyPackageDefinition[] = [
@@ -204,5 +219,74 @@ export function comparePackages(options?: {
     highestEffectiveMonthlyPrice: prices.length > 0 ? Math.max(...prices) : 0,
     maxAnnualSavings: savings.length > 0 ? Math.max(...savings) : 0,
     packages: rows,
+  };
+}
+
+function parsePositiveNumber(raw?: unknown): number | null {
+  if (typeof raw === "number") {
+    return Number.isFinite(raw) && raw > 0 ? raw : null;
+  }
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    const parsed = Number(trimmed);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+  }
+  return null;
+}
+
+export function recommendPackage(options?: {
+  socialAccounts?: unknown;
+  monthlyPosts?: unknown;
+  maxMonthlyBudget?: unknown;
+  billing?: unknown;
+  locale?: unknown;
+}): PackageRecommendationResult {
+  const billing = normalizeBillingCycle(options?.billing);
+  const locale = normalizePackageLocale(options?.locale);
+  const socialAccounts = Math.ceil(parsePositiveNumber(options?.socialAccounts) ?? 1);
+  const monthlyPosts = Math.ceil(parsePositiveNumber(options?.monthlyPosts) ?? 1);
+  const maxMonthlyBudget = parsePositiveNumber(options?.maxMonthlyBudget);
+
+  const comparison = comparePackages({ billing, locale });
+  const sortedByPrice = [...comparison.packages].sort(
+    (a, b) => a.effectiveMonthlyPrice - b.effectiveMonthlyPrice,
+  );
+
+  const fitting = sortedByPrice.find(
+    (row) =>
+      (row.socialAccountsLimit === null || row.socialAccountsLimit >= socialAccounts) &&
+      (row.monthlyPostsLimit === null || row.monthlyPostsLimit >= monthlyPosts),
+  );
+
+  const criteria: PackageRecommendationCriteria = {
+    socialAccounts,
+    monthlyPosts,
+    maxMonthlyBudget,
+  };
+
+  if (!fitting) {
+    return {
+      billing,
+      locale,
+      criteria,
+      recommended: null,
+      withinBudget: false,
+      fallbackReason: "No package satisfies the requested limits.",
+    };
+  }
+
+  const withinBudget =
+    maxMonthlyBudget === null || fitting.effectiveMonthlyPrice <= maxMonthlyBudget;
+
+  return {
+    billing,
+    locale,
+    criteria,
+    recommended: fitting,
+    withinBudget,
+    fallbackReason: withinBudget
+      ? null
+      : `Lowest matching tier (${fitting.id}) exceeds maxMonthlyBudget (${maxMonthlyBudget}).`,
   };
 }

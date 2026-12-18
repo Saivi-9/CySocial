@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { comparePackages, getPackageById, listPackages } from "../lib/pricing";
+import { comparePackages, getPackageById, listPackages, recommendPackage } from "../lib/pricing";
 
 const router: IRouter = Router();
 
@@ -32,6 +32,22 @@ router.get("/packages/compare", (req, res) => {
     agency: "CySocial",
     currency: "TRY",
     ...comparison,
+  });
+});
+
+router.get("/packages/recommend", (req, res) => {
+  const recommendation = recommendPackage({
+    socialAccounts: req.query.socialAccounts,
+    monthlyPosts: req.query.monthlyPosts,
+    maxMonthlyBudget: req.query.maxMonthlyBudget,
+    billing: req.query.billing,
+    locale: req.query.locale,
+  });
+
+  res.json({
+    agency: "CySocial",
+    currency: "TRY",
+    ...recommendation,
   });
 });
 

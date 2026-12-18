@@ -6,6 +6,7 @@ import {
   listPackages,
   normalizeBillingCycle,
   normalizePackageLocale,
+  recommendPackage,
 } from "../src/lib/pricing.ts";
 
 test("normalizeBillingCycle defaults safely to monthly unless yearly is specified", () => {
@@ -75,4 +76,34 @@ test("comparePackages computes localized comparison rows, pricePerPost, and aggr
     ["البداية", "المؤسسي"],
   );
   assert.equal(subsetAr.maxAnnualSavings, 0);
+});
+
+test("recommendPackage selects the lowest matching tier and evaluates budget constraints", () => {
+  const starterRec = recommendPackage({ socialAccounts: "2", monthlyPosts: "10", locale: "en" });
+  assert.equal(starterRec.recommended?.id, "starter");
+  assert.equal(starterRec.recommended?.localizedName, "Starter");
+  assert.equal(starterRec.withinBudget, true);
+  assert.equal(starterRec.fallbackReason, null);
+
+  const growthRec = recommendPackage({
+    socialAccounts: 3,
+    monthlyPosts: 25,
+    billing: "yearly",
+    maxMonthlyBudget: 2500,
+    locale: "tr",
+  });
+  assert.equal(growthRec.recommended?.id, "growth");
+  assert.equal(growthRec.recommended?.effectiveMonthlyPrice, 2450);
+  assert.equal(growthRec.withinBudget, true);
+
+  const overBudgetEnterprise = recommendPackage({
+    socialAccounts: 6,
+    monthlyPosts: 40,
+    maxMonthlyBudget: 4000,
+    locale: "ru",
+  });
+  assert.equal(overBudgetEnterprise.recommended?.id, "enterprise");
+  assert.equal(overBudgetEnterprise.recommended?.localizedName, "Корпоратив");
+  assert.equal(overBudgetEnterprise.withinBudget, false);
+  assert.match(overBudgetEnterprise.fallbackReason ?? "", /exceeds maxMonthlyBudget/);
 });

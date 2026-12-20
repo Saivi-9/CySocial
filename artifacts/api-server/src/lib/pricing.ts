@@ -62,6 +62,22 @@ export interface PackageRecommendationResult {
   fallbackReason: string | null;
 }
 
+export interface PackageQuoteResult {
+  id: AgencyPackageDefinition["id"];
+  localizedName: string;
+  locale: SupportedLocale;
+  billing: BillingCycle;
+  currency: "TRY";
+  currencySymbol: "₺";
+  months: number;
+  unitMonthlyPrice: number;
+  subtotal: number;
+  taxRatePct: number;
+  taxAmount: number;
+  total: number;
+  savingsVsMonthly: number;
+}
+
 const SUPPORTED_PACKAGE_LOCALES: readonly SupportedLocale[] = ["tr", "en", "ru", "ar"];
 
 export const AGENCY_PACKAGES: readonly AgencyPackageDefinition[] = [
@@ -288,5 +304,63 @@ export function recommendPackage(options?: {
     fallbackReason: withinBudget
       ? null
       : `Lowest matching tier (${fitting.id}) exceeds maxMonthlyBudget (${maxMonthlyBudget}).`,
+  };
+}
+
+function parseNonNegativeNumber(raw?: unknown): number | null {
+  if (typeof raw === "number") {
+    return Number.isFinite(raw) && raw >= 0 ? raw : null;
+  }
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    const parsed = Number(trimmed);
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+  }
+  return null;
+}
+
+export function calculatePackageQuote(options: {
+  id: string;
+  billing?: unknown;
+  locale?: unknown;
+  months?: unknown;
+  taxRatePct?: unknown;
+}): PackageQuoteResult | null {
+  const billing = normalizeBillingCycle(options.billing);
+  const locale = normalizePackageLocale(options.locale);
+  const pkg = getPackageById(options.id, billing);
+  if (!pkg) {
+    return null;
+  }
+
+  const parsedMonths = parsePositiveNumber(options.months);
+  const defaultMonths = billing === "yearly" ? 12 : 1;
+  const months = Math.min(36, Math.max(1, Math.round(parsedMonths ?? defaultMonths)));
+
+  const parsedTax = parseNonNegativeNumber(options.taxRatePct);
+  const taxRatePct = Math.min(50, Math.max(0, parsedTax ?? 20));
+
+  const unitMonthlyPrice = pkg.effectiveMonthlyPrice;
+  const subtotal = Number((unitMonthlyPrice * months).toFixed(2));
+  const taxAmount = Number(((subtotal * taxRatePct) / 100).toFixed(2));
+  const total = Number((subtotal + taxAmount).toFixed(2));
+  const monthlyBaselineSubtotal = pkg.monthlyPrice * months;
+  const savingsVsMonthly = Number(Math.max(0, monthlyBaselineSubtotal - subtotal).toFixed(2));
+
+  return {
+    id: pkg.id,
+    localizedName: pkg.name[locale],
+    locale,
+    billing,
+    currency: pkg.currency,
+    currencySymbol: pkg.currencySymbol,
+    months,
+    unitMonthlyPrice,
+    subtotal,
+    taxRatePct,
+    taxAmount,
+    total,
+    savingsVsMonthly,
   };
 }

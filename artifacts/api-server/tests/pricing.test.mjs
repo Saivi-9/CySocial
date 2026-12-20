@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  calculatePackageQuote,
   comparePackages,
   getPackageById,
   listPackages,
@@ -106,4 +107,47 @@ test("recommendPackage selects the lowest matching tier and evaluates budget con
   assert.equal(overBudgetEnterprise.recommended?.localizedName, "Корпоратив");
   assert.equal(overBudgetEnterprise.withinBudget, false);
   assert.match(overBudgetEnterprise.fallbackReason ?? "", /exceeds maxMonthlyBudget/);
+});
+
+test("calculatePackageQuote computes localized multi-month VAT totals, savings, and bounds", () => {
+  const yearlyGrowth = calculatePackageQuote({
+    id: "  GROWTH ",
+    billing: "yearly",
+    locale: "en",
+  });
+  assert.ok(yearlyGrowth);
+  assert.equal(yearlyGrowth.id, "growth");
+  assert.equal(yearlyGrowth.localizedName, "Growth");
+  assert.equal(yearlyGrowth.months, 12);
+  assert.equal(yearlyGrowth.unitMonthlyPrice, 2450);
+  assert.equal(yearlyGrowth.subtotal, 29400);
+  assert.equal(yearlyGrowth.taxRatePct, 20);
+  assert.equal(yearlyGrowth.taxAmount, 5880);
+  assert.equal(yearlyGrowth.total, 35280);
+  assert.equal(yearlyGrowth.savingsVsMonthly, (3500 - 2450) * 12);
+
+  const customMonthly = calculatePackageQuote({
+    id: "starter",
+    billing: "monthly",
+    locale: "tr",
+    months: "3",
+    taxRatePct: "0",
+  });
+  assert.ok(customMonthly);
+  assert.equal(customMonthly.months, 3);
+  assert.equal(customMonthly.subtotal, 4500);
+  assert.equal(customMonthly.taxAmount, 0);
+  assert.equal(customMonthly.total, 4500);
+  assert.equal(customMonthly.savingsVsMonthly, 0);
+
+  const clamped = calculatePackageQuote({
+    id: "enterprise",
+    months: 100,
+    taxRatePct: 90,
+  });
+  assert.ok(clamped);
+  assert.equal(clamped.months, 36);
+  assert.equal(clamped.taxRatePct, 50);
+
+  assert.equal(calculatePackageQuote({ id: "missing" }), null);
 });

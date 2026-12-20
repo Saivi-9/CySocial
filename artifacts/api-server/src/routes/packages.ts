@@ -1,5 +1,11 @@
 import { Router, type IRouter } from "express";
-import { comparePackages, getPackageById, listPackages, recommendPackage } from "../lib/pricing";
+import {
+  calculatePackageQuote,
+  comparePackages,
+  getPackageById,
+  listPackages,
+  recommendPackage,
+} from "../lib/pricing";
 
 const router: IRouter = Router();
 
@@ -48,6 +54,26 @@ router.get("/packages/recommend", (req, res) => {
     agency: "CySocial",
     currency: "TRY",
     ...recommendation,
+  });
+});
+
+router.get("/packages/:id/quote", (req, res) => {
+  const normalizedId = req.params.id.trim().toLowerCase();
+  const quote = calculatePackageQuote({
+    id: normalizedId,
+    billing: req.query.billing,
+    locale: req.query.locale,
+    months: req.query.months,
+    taxRatePct: req.query.taxRatePct,
+  });
+  if (!quote) {
+    res.status(404).json({ error: "Package not found", id: normalizedId });
+    return;
+  }
+
+  res.json({
+    agency: "CySocial",
+    quote,
   });
 });
 

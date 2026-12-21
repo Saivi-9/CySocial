@@ -78,6 +78,27 @@ export interface PackageQuoteResult {
   savingsVsMonthly: number;
 }
 
+export type PackageChangeDirection = "upgrade" | "downgrade" | "same";
+
+export interface PackageUpgradeEstimate {
+  fromId: AgencyPackageDefinition["id"];
+  fromLocalizedName: string;
+  toId: AgencyPackageDefinition["id"];
+  toLocalizedName: string;
+  locale: SupportedLocale;
+  billing: BillingCycle;
+  currency: "TRY";
+  currencySymbol: "₺";
+  direction: PackageChangeDirection;
+  remainingMonths: number;
+  monthlyPriceDelta: number;
+  annualPriceDelta: number;
+  proratedDelta: number;
+  additionalSocialAccounts: number | "unlimited" | null;
+  additionalMonthlyPosts: number | "unlimited" | null;
+  additionalFeaturesCount: number;
+}
+
 const SUPPORTED_PACKAGE_LOCALES: readonly SupportedLocale[] = ["tr", "en", "ru", "ar"];
 
 export const AGENCY_PACKAGES: readonly AgencyPackageDefinition[] = [
@@ -362,5 +383,63 @@ export function calculatePackageQuote(options: {
     taxAmount,
     total,
     savingsVsMonthly,
+  };
+}
+
+function computeLimitDelta(
+  fromLimit: number | null,
+  toLimit: number | null,
+): number | "unlimited" | null {
+  if (toLimit === null) {
+    return fromLimit === null ? 0 : "unlimited";
+  }
+  if (fromLimit === null) {
+    return null;
+  }
+  return toLimit - fromLimit;
+}
+
+export function estimatePackageUpgrade(options: {
+  fromId: string;
+  toId: string;
+  billing?: unknown;
+  locale?: unknown;
+  remainingMonths?: unknown;
+}): PackageUpgradeEstimate | null {
+  const billing = normalizeBillingCycle(options.billing);
+  const locale = normalizePackageLocale(options.locale);
+  const fromPkg = getPackageById(options.fromId, billing);
+  const toPkg = getPackageById(options.toId, billing);
+  if (!fromPkg || !toPkg) {
+    return null;
+  }
+
+  const parsedRemaining = parsePositiveNumber(options.remainingMonths);
+  const defaultRemaining = billing === "yearly" ? 12 : 1;
+  const remainingMonths = Math.min(12, Math.max(1, Math.round(parsedRemaining ?? defaultRemaining)));
+
+  const monthlyPriceDelta = Number((toPkg.effectiveMonthlyPrice - fromPkg.effectiveMonthlyPrice).toFixed(2));
+  const annualPriceDelta = Number((monthlyPriceDelta * 12).toFixed(2));
+  const proratedDelta = Number((monthlyPriceDelta * remainingMonths).toFixed(2));
+  const direction: PackageChangeDirection =
+    monthlyPriceDelta > 0 ? "upgrade" : monthlyPriceDelta < 0 ? "downgrade" : "same";
+
+  return {
+    fromId: fromPkg.id,
+    fromLocalizedName: fromPkg.name[locale],
+    toId: toPkg.id,
+    toLocalizedName: toPkg.name[locale],
+    locale,
+    billing,
+    currency: toPkg.currency,
+    currencySymbol: toPkg.currencySymbol,
+    direction,
+    remainingMonths,
+    monthlyPriceDelta,
+    annualPriceDelta,
+    proratedDelta,
+    additionalSocialAccounts: computeLimitDelta(fromPkg.socialAccountsLimit, toPkg.socialAccountsLimit),
+    additionalMonthlyPosts: computeLimitDelta(fromPkg.monthlyPostsLimit, toPkg.monthlyPostsLimit),
+    additionalFeaturesCount: toPkg.featuresCount - fromPkg.featuresCount,
   };
 }

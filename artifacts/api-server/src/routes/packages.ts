@@ -2,6 +2,7 @@ import { Router, type IRouter } from "express";
 import {
   calculatePackageQuote,
   comparePackages,
+  estimatePackageUpgrade,
   getPackageById,
   listPackages,
   recommendPackage,
@@ -54,6 +55,27 @@ router.get("/packages/recommend", (req, res) => {
     agency: "CySocial",
     currency: "TRY",
     ...recommendation,
+  });
+});
+
+router.get("/packages/upgrade", (req, res) => {
+  const fromId = typeof req.query.from === "string" ? req.query.from.trim().toLowerCase() : "";
+  const toId = typeof req.query.to === "string" ? req.query.to.trim().toLowerCase() : "";
+  const estimate = estimatePackageUpgrade({
+    fromId,
+    toId,
+    billing: req.query.billing,
+    locale: req.query.locale,
+    remainingMonths: req.query.remainingMonths,
+  });
+  if (!estimate) {
+    res.status(404).json({ error: "Source or target package not found", from: fromId, to: toId });
+    return;
+  }
+
+  res.json({
+    agency: "CySocial",
+    estimate,
   });
 });
 

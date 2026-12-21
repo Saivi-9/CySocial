@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   calculatePackageQuote,
   comparePackages,
+  estimatePackageUpgrade,
   getPackageById,
   listPackages,
   normalizeBillingCycle,
@@ -150,4 +151,60 @@ test("calculatePackageQuote computes localized multi-month VAT totals, savings, 
   assert.equal(clamped.taxRatePct, 50);
 
   assert.equal(calculatePackageQuote({ id: "missing" }), null);
+});
+
+test("estimatePackageUpgrade calculates upgrade/downgrade deltas, prorated cost, and capacity changes", () => {
+  const upgrade = estimatePackageUpgrade({
+    fromId: " starter ",
+    toId: "GROWTH",
+    billing: "yearly",
+    locale: "en",
+    remainingMonths: "6",
+  });
+  assert.ok(upgrade);
+  assert.equal(upgrade.direction, "upgrade");
+  assert.equal(upgrade.fromLocalizedName, "Starter");
+  assert.equal(upgrade.toLocalizedName, "Growth");
+  assert.equal(upgrade.remainingMonths, 6);
+  assert.equal(upgrade.monthlyPriceDelta, 1400);
+  assert.equal(upgrade.annualPriceDelta, 16800);
+  assert.equal(upgrade.proratedDelta, 8400);
+  assert.equal(upgrade.additionalSocialAccounts, 2);
+  assert.equal(upgrade.additionalMonthlyPosts, 18);
+  assert.equal(upgrade.additionalFeaturesCount, 2);
+
+  const toEnterprise = estimatePackageUpgrade({
+    fromId: "growth",
+    toId: "enterprise",
+    billing: "monthly",
+    locale: "tr",
+  });
+  assert.ok(toEnterprise);
+  assert.equal(toEnterprise.direction, "upgrade");
+  assert.equal(toEnterprise.remainingMonths, 1);
+  assert.equal(toEnterprise.monthlyPriceDelta, 4000);
+  assert.equal(toEnterprise.additionalSocialAccounts, "unlimited");
+  assert.equal(toEnterprise.additionalMonthlyPosts, "unlimited");
+
+  const downgrade = estimatePackageUpgrade({
+    fromId: "enterprise",
+    toId: "starter",
+    billing: "monthly",
+    remainingMonths: 20,
+  });
+  assert.ok(downgrade);
+  assert.equal(downgrade.direction, "downgrade");
+  assert.equal(downgrade.remainingMonths, 12);
+  assert.equal(downgrade.monthlyPriceDelta, -6000);
+  assert.equal(downgrade.additionalSocialAccounts, null);
+  assert.equal(downgrade.additionalMonthlyPosts, null);
+  assert.equal(downgrade.additionalFeaturesCount, -3);
+
+  const same = estimatePackageUpgrade({ fromId: "enterprise", toId: "enterprise" });
+  assert.ok(same);
+  assert.equal(same.direction, "same");
+  assert.equal(same.monthlyPriceDelta, 0);
+  assert.equal(same.additionalSocialAccounts, 0);
+
+  assert.equal(estimatePackageUpgrade({ fromId: "starter", toId: "missing" }), null);
 });

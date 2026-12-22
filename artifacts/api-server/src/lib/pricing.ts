@@ -99,6 +99,29 @@ export interface PackageUpgradeEstimate {
   additionalFeaturesCount: number;
 }
 
+export interface PackageBundleEstimate {
+  id: AgencyPackageDefinition["id"];
+  localizedName: string;
+  locale: SupportedLocale;
+  billing: BillingCycle;
+  currency: "TRY";
+  currencySymbol: "₺";
+  quantity: number;
+  months: number;
+  bundleDiscountPct: number;
+  unitMonthlyPrice: number;
+  discountedUnitMonthlyPrice: number;
+  baseSubtotal: number;
+  bundleDiscountAmount: number;
+  subtotal: number;
+  taxRatePct: number;
+  taxAmount: number;
+  total: number;
+  totalSavingsVsMonthly: number;
+  totalSocialAccountsLimit: number | null;
+  totalMonthlyPostsLimit: number | null;
+}
+
 const SUPPORTED_PACKAGE_LOCALES: readonly SupportedLocale[] = ["tr", "en", "ru", "ar"];
 
 export const AGENCY_PACKAGES: readonly AgencyPackageDefinition[] = [
@@ -441,5 +464,76 @@ export function estimatePackageUpgrade(options: {
     additionalSocialAccounts: computeLimitDelta(fromPkg.socialAccountsLimit, toPkg.socialAccountsLimit),
     additionalMonthlyPosts: computeLimitDelta(fromPkg.monthlyPostsLimit, toPkg.monthlyPostsLimit),
     additionalFeaturesCount: toPkg.featuresCount - fromPkg.featuresCount,
+  };
+}
+
+function getBundleDiscountPct(quantity: number): number {
+  if (quantity >= 10) return 20;
+  if (quantity >= 5) return 15;
+  if (quantity >= 2) return 10;
+  return 0;
+}
+
+/** Estimate multi-brand/workspace package bundle pricing with volume discounts, VAT, and aggregated limits. */
+export function estimatePackageBundle(options: {
+  id: string;
+  quantity?: unknown;
+  billing?: unknown;
+  locale?: unknown;
+  months?: unknown;
+  taxRatePct?: unknown;
+}): PackageBundleEstimate | null {
+  const billing = normalizeBillingCycle(options.billing);
+  const locale = normalizePackageLocale(options.locale);
+  const pkg = getPackageById(options.id, billing);
+  if (!pkg) {
+    return null;
+  }
+
+  const parsedQuantity = parsePositiveNumber(options.quantity);
+  const quantity = Math.min(25, Math.max(1, Math.round(parsedQuantity ?? 1)));
+
+  const parsedMonths = parsePositiveNumber(options.months);
+  const defaultMonths = billing === "yearly" ? 12 : 1;
+  const months = Math.min(36, Math.max(1, Math.round(parsedMonths ?? defaultMonths)));
+
+  const parsedTax = parseNonNegativeNumber(options.taxRatePct);
+  const taxRatePct = Math.min(50, Math.max(0, parsedTax ?? 20));
+
+  const bundleDiscountPct = getBundleDiscountPct(quantity);
+  const discountMultiplier = 1 - bundleDiscountPct / 100;
+  const unitMonthlyPrice = pkg.effectiveMonthlyPrice;
+  const discountedUnitMonthlyPrice = Number((unitMonthlyPrice * discountMultiplier).toFixed(2));
+  const baseSubtotal = Number((unitMonthlyPrice * quantity * months).toFixed(2));
+  const subtotal = Number((baseSubtotal * discountMultiplier).toFixed(2));
+  const bundleDiscountAmount = Number((baseSubtotal - subtotal).toFixed(2));
+  const taxAmount = Number(((subtotal * taxRatePct) / 100).toFixed(2));
+  const total = Number((subtotal + taxAmount).toFixed(2));
+  const monthlyBaselineSubtotal = pkg.monthlyPrice * quantity * months;
+  const totalSavingsVsMonthly = Number(Math.max(0, monthlyBaselineSubtotal - subtotal).toFixed(2));
+
+  return {
+    id: pkg.id,
+    localizedName: pkg.name[locale],
+    locale,
+    billing,
+    currency: pkg.currency,
+    currencySymbol: pkg.currencySymbol,
+    quantity,
+    months,
+    bundleDiscountPct,
+    unitMonthlyPrice,
+    discountedUnitMonthlyPrice,
+    baseSubtotal,
+    bundleDiscountAmount,
+    subtotal,
+    taxRatePct,
+    taxAmount,
+    total,
+    totalSavingsVsMonthly,
+    totalSocialAccountsLimit:
+      pkg.socialAccountsLimit === null ? null : pkg.socialAccountsLimit * quantity,
+    totalMonthlyPostsLimit:
+      pkg.monthlyPostsLimit === null ? null : pkg.monthlyPostsLimit * quantity,
   };
 }

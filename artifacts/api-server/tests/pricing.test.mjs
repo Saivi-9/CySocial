@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   calculatePackageQuote,
   comparePackages,
+  estimatePackageBundle,
   estimatePackageUpgrade,
   getPackageById,
   listPackages,
@@ -207,4 +208,70 @@ test("estimatePackageUpgrade calculates upgrade/downgrade deltas, prorated cost,
   assert.equal(same.additionalSocialAccounts, 0);
 
   assert.equal(estimatePackageUpgrade({ fromId: "starter", toId: "missing" }), null);
+});
+
+test("estimatePackageBundle computes tiered volume discounts, VAT, savings, and aggregated limits", () => {
+  const singleSeat = estimatePackageBundle({
+    id: "starter",
+    quantity: 1,
+    billing: "monthly",
+    locale: "tr",
+  });
+  assert.ok(singleSeat);
+  assert.equal(singleSeat.quantity, 1);
+  assert.equal(singleSeat.bundleDiscountPct, 0);
+  assert.equal(singleSeat.discountedUnitMonthlyPrice, 1500);
+  assert.equal(singleSeat.subtotal, 1500);
+  assert.equal(singleSeat.taxAmount, 300);
+  assert.equal(singleSeat.total, 1800);
+  assert.equal(singleSeat.totalSocialAccountsLimit, 2);
+  assert.equal(singleSeat.totalMonthlyPostsLimit, 12);
+
+  const threeSeatGrowth = estimatePackageBundle({
+    id: "  GROWTH ",
+    quantity: "3",
+    billing: "yearly",
+    locale: "en",
+  });
+  assert.ok(threeSeatGrowth);
+  assert.equal(threeSeatGrowth.localizedName, "Growth");
+  assert.equal(threeSeatGrowth.months, 12);
+  assert.equal(threeSeatGrowth.bundleDiscountPct, 10);
+  assert.equal(threeSeatGrowth.discountedUnitMonthlyPrice, 2205);
+  assert.equal(threeSeatGrowth.baseSubtotal, 2450 * 3 * 12);
+  assert.equal(threeSeatGrowth.bundleDiscountAmount, 8820);
+  assert.equal(threeSeatGrowth.subtotal, 79380);
+  assert.equal(threeSeatGrowth.taxAmount, 15876);
+  assert.equal(threeSeatGrowth.total, 95256);
+  assert.equal(threeSeatGrowth.totalSavingsVsMonthly, 3500 * 3 * 12 - 79380);
+  assert.equal(threeSeatGrowth.totalSocialAccountsLimit, 12);
+  assert.equal(threeSeatGrowth.totalMonthlyPostsLimit, 90);
+
+  const sixSeatStarter = estimatePackageBundle({
+    id: "starter",
+    quantity: 6,
+    months: 2,
+    taxRatePct: 0,
+  });
+  assert.ok(sixSeatStarter);
+  assert.equal(sixSeatStarter.bundleDiscountPct, 15);
+  assert.equal(sixSeatStarter.subtotal, 15300);
+  assert.equal(sixSeatStarter.total, 15300);
+
+  const clampedEnterprise = estimatePackageBundle({
+    id: "enterprise",
+    quantity: 50,
+    months: 100,
+    taxRatePct: 80,
+    locale: "ar",
+  });
+  assert.ok(clampedEnterprise);
+  assert.equal(clampedEnterprise.quantity, 25);
+  assert.equal(clampedEnterprise.months, 36);
+  assert.equal(clampedEnterprise.taxRatePct, 50);
+  assert.equal(clampedEnterprise.bundleDiscountPct, 20);
+  assert.equal(clampedEnterprise.totalSocialAccountsLimit, null);
+  assert.equal(clampedEnterprise.totalMonthlyPostsLimit, null);
+
+  assert.equal(estimatePackageBundle({ id: "missing" }), null);
 });

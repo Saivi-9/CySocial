@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   calculatePackageQuote,
   comparePackages,
+  estimateCampaignBudget,
   estimatePackageBundle,
   estimatePackageUpgrade,
   getPackageById,
@@ -274,4 +275,40 @@ test("estimatePackageBundle computes tiered volume discounts, VAT, savings, and 
   assert.equal(clampedEnterprise.totalMonthlyPostsLimit, null);
 
   assert.equal(estimatePackageBundle({ id: "missing" }), null);
+});
+
+test("estimateCampaignBudget combines retainer with VAT and monthly ad spend", () => {
+  const growth = estimateCampaignBudget({
+    id: "growth",
+    monthlyAdSpend: 4200,
+    billing: "monthly",
+    locale: "en",
+    months: 3,
+    taxRatePct: 20,
+  });
+  assert.ok(growth);
+  assert.equal(growth.localizedName, "Growth");
+  assert.equal(growth.monthlyRetainerExVat, 3500);
+  assert.equal(growth.retainerTaxAmount, 700);
+  assert.equal(growth.monthlyRetainerIncVat, 4200);
+  assert.equal(growth.monthlyAdSpend, 4200);
+  assert.equal(growth.totalMonthlyOutlay, 8400);
+  assert.equal(growth.totalCampaignBudget, 25200);
+  assert.equal(growth.adSpendSharePct, 50);
+  assert.equal(growth.effectiveCostPerPostIncAds, 280);
+
+  const enterprise = estimateCampaignBudget({
+    id: "  ENTERPRISE ",
+    monthlyAdSpend: "15000",
+    billing: "yearly",
+    taxRatePct: 0,
+  });
+  assert.ok(enterprise);
+  assert.equal(enterprise.months, 12);
+  assert.equal(enterprise.monthlyRetainerIncVat, 5250);
+  assert.equal(enterprise.totalMonthlyOutlay, 20250);
+  assert.equal(enterprise.totalCampaignBudget, 243000);
+  assert.equal(enterprise.effectiveCostPerPostIncAds, null);
+
+  assert.equal(estimateCampaignBudget({ id: "unknown" }), null);
 });

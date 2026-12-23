@@ -122,6 +122,25 @@ export interface PackageBundleEstimate {
   totalMonthlyPostsLimit: number | null;
 }
 
+export interface PackageCampaignBudgetEstimate {
+  id: AgencyPackageDefinition["id"];
+  localizedName: string;
+  locale: SupportedLocale;
+  billing: BillingCycle;
+  currency: "TRY";
+  currencySymbol: "₺";
+  months: number;
+  taxRatePct: number;
+  monthlyRetainerExVat: number;
+  retainerTaxAmount: number;
+  monthlyRetainerIncVat: number;
+  monthlyAdSpend: number;
+  totalMonthlyOutlay: number;
+  totalCampaignBudget: number;
+  adSpendSharePct: number;
+  effectiveCostPerPostIncAds: number | null;
+}
+
 const SUPPORTED_PACKAGE_LOCALES: readonly SupportedLocale[] = ["tr", "en", "ru", "ar"];
 
 export const AGENCY_PACKAGES: readonly AgencyPackageDefinition[] = [
@@ -535,5 +554,65 @@ export function estimatePackageBundle(options: {
       pkg.socialAccountsLimit === null ? null : pkg.socialAccountsLimit * quantity,
     totalMonthlyPostsLimit:
       pkg.monthlyPostsLimit === null ? null : pkg.monthlyPostsLimit * quantity,
+  };
+}
+
+/** Estimate total monthly & multi-month campaign budget combining agency retainer (inc. VAT) and ad spend. */
+export function estimateCampaignBudget(options: {
+  id: string;
+  monthlyAdSpend?: unknown;
+  billing?: unknown;
+  locale?: unknown;
+  months?: unknown;
+  taxRatePct?: unknown;
+}): PackageCampaignBudgetEstimate | null {
+  const billing = normalizeBillingCycle(options.billing);
+  const locale = normalizePackageLocale(options.locale);
+  const pkg = getPackageById(options.id, billing);
+  if (!pkg) {
+    return null;
+  }
+
+  const parsedMonths = parsePositiveNumber(options.months);
+  const defaultMonths = billing === "yearly" ? 12 : 1;
+  const months = Math.min(36, Math.max(1, Math.round(parsedMonths ?? defaultMonths)));
+
+  const parsedTax = parseNonNegativeNumber(options.taxRatePct);
+  const taxRatePct = Math.min(50, Math.max(0, parsedTax ?? 20));
+
+  const parsedAdSpend = parseNonNegativeNumber(options.monthlyAdSpend);
+  const monthlyAdSpend = Number(Math.min(1_000_000, Math.max(0, parsedAdSpend ?? 0)).toFixed(2));
+
+  const monthlyRetainerExVat = pkg.effectiveMonthlyPrice;
+  const retainerTaxAmount = Number(((monthlyRetainerExVat * taxRatePct) / 100).toFixed(2));
+  const monthlyRetainerIncVat = Number((monthlyRetainerExVat + retainerTaxAmount).toFixed(2));
+  const totalMonthlyOutlay = Number((monthlyRetainerIncVat + monthlyAdSpend).toFixed(2));
+  const totalCampaignBudget = Number((totalMonthlyOutlay * months).toFixed(2));
+  const adSpendSharePct =
+    totalMonthlyOutlay > 0
+      ? Number(((monthlyAdSpend / totalMonthlyOutlay) * 100).toFixed(2))
+      : 0;
+  const effectiveCostPerPostIncAds =
+    pkg.monthlyPostsLimit && pkg.monthlyPostsLimit > 0
+      ? Number((totalMonthlyOutlay / pkg.monthlyPostsLimit).toFixed(2))
+      : null;
+
+  return {
+    id: pkg.id,
+    localizedName: pkg.name[locale],
+    locale,
+    billing,
+    currency: pkg.currency,
+    currencySymbol: pkg.currencySymbol,
+    months,
+    taxRatePct,
+    monthlyRetainerExVat,
+    retainerTaxAmount,
+    monthlyRetainerIncVat,
+    monthlyAdSpend,
+    totalMonthlyOutlay,
+    totalCampaignBudget,
+    adSpendSharePct,
+    effectiveCostPerPostIncAds,
   };
 }

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   calculatePackageQuote,
   comparePackages,
+  estimateAnnualPlanComparison,
   estimateCampaignBudget,
   estimatePackageBundle,
   estimatePackageUpgrade,
@@ -311,4 +312,34 @@ test("estimateCampaignBudget combines retainer with VAT and monthly ad spend", (
   assert.equal(enterprise.effectiveCostPerPostIncAds, null);
 
   assert.equal(estimateCampaignBudget({ id: "unknown" }), null);
+});
+
+test("estimateAnnualPlanComparison compares 12-month monthly vs yearly billing with VAT", () => {
+  const growth = estimateAnnualPlanComparison({
+    id: "growth",
+    locale: "en",
+    taxRatePct: 20,
+  });
+  assert.ok(growth);
+  assert.equal(growth.localizedName, "Growth");
+  assert.equal(growth.monthlyUnitPriceExVat, 3500);
+  assert.equal(growth.yearlyUnitPriceExVat, 2450);
+  assert.equal(growth.monthlyAnnualTotalIncVat, 50400);
+  assert.equal(growth.yearlyAnnualTotalIncVat, 35280);
+  assert.equal(growth.annualSavingsIncVat, 15120);
+  assert.equal(growth.annualDiscountPct, 30);
+  assert.equal(growth.effectiveFreeMonths, 3.6);
+  assert.equal(growth.breakEvenMonth, 9);
+
+  const starterNoTax = estimateAnnualPlanComparison({
+    id: "  STARTER ",
+    locale: "tr",
+    taxRatePct: 0,
+  });
+  assert.ok(starterNoTax);
+  assert.equal(starterNoTax.localizedName, "Başlangıç");
+  assert.equal(starterNoTax.annualSavingsIncVat, 5400);
+  assert.equal(starterNoTax.effectiveFreeMonths, 3.6);
+
+  assert.equal(estimateAnnualPlanComparison({ id: "missing" }), null);
 });

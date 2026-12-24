@@ -2,6 +2,7 @@ import { Router, type IRouter } from "express";
 import {
   calculatePackageQuote,
   comparePackages,
+  estimateAnnualPlanComparison,
   estimateCampaignBudget,
   estimatePackageBundle,
   estimatePackageUpgrade,
@@ -120,6 +121,24 @@ router.get("/packages/campaign-budget", (req, res) => {
   res.json({
     agency: "CySocial",
     campaignBudget,
+  });
+});
+
+router.get("/packages/annual-comparison", (req, res) => {
+  const normalizedId = typeof req.query.id === "string" ? req.query.id.trim().toLowerCase() : "";
+  const comparison = estimateAnnualPlanComparison({
+    id: normalizedId,
+    locale: req.query.locale,
+    taxRatePct: req.query.taxRatePct,
+  });
+  if (!comparison) {
+    res.status(404).json({ error: "Package not found", id: normalizedId });
+    return;
+  }
+
+  res.json({
+    agency: "CySocial",
+    comparison,
   });
 });
 

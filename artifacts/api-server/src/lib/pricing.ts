@@ -141,6 +141,23 @@ export interface PackageCampaignBudgetEstimate {
   effectiveCostPerPostIncAds: number | null;
 }
 
+export interface PackageAnnualComparison {
+  id: AgencyPackageDefinition["id"];
+  localizedName: string;
+  locale: SupportedLocale;
+  currency: "TRY";
+  currencySymbol: "₺";
+  taxRatePct: number;
+  monthlyUnitPriceExVat: number;
+  yearlyUnitPriceExVat: number;
+  monthlyAnnualTotalIncVat: number;
+  yearlyAnnualTotalIncVat: number;
+  annualSavingsIncVat: number;
+  annualDiscountPct: number;
+  effectiveFreeMonths: number;
+  breakEvenMonth: number;
+}
+
 const SUPPORTED_PACKAGE_LOCALES: readonly SupportedLocale[] = ["tr", "en", "ru", "ar"];
 
 export const AGENCY_PACKAGES: readonly AgencyPackageDefinition[] = [
@@ -614,5 +631,53 @@ export function estimateCampaignBudget(options: {
     totalCampaignBudget,
     adSpendSharePct,
     effectiveCostPerPostIncAds,
+  };
+}
+
+/** Compare 12-month monthly billing vs. annual billing (including VAT) and compute effective free months. */
+export function estimateAnnualPlanComparison(options: {
+  id: string;
+  locale?: unknown;
+  taxRatePct?: unknown;
+}): PackageAnnualComparison | null {
+  const locale = normalizePackageLocale(options.locale);
+  const monthlyPkg = getPackageById(options.id, "monthly");
+  const yearlyPkg = getPackageById(options.id, "yearly");
+  if (!monthlyPkg || !yearlyPkg) {
+    return null;
+  }
+
+  const parsedTax = parseNonNegativeNumber(options.taxRatePct);
+  const taxRatePct = Math.min(50, Math.max(0, parsedTax ?? 20));
+  const taxMultiplier = 1 + taxRatePct / 100;
+
+  const monthlyUnitPriceExVat = monthlyPkg.monthlyPrice;
+  const yearlyUnitPriceExVat = yearlyPkg.yearlyPrice;
+  const monthlyAnnualTotalIncVat = Number((monthlyUnitPriceExVat * 12 * taxMultiplier).toFixed(2));
+  const yearlyAnnualTotalIncVat = Number((yearlyUnitPriceExVat * 12 * taxMultiplier).toFixed(2));
+  const annualSavingsIncVat = Number(Math.max(0, monthlyAnnualTotalIncVat - yearlyAnnualTotalIncVat).toFixed(2));
+  const monthlyIncVat = monthlyUnitPriceExVat * taxMultiplier;
+  const effectiveFreeMonths =
+    monthlyIncVat > 0 ? Number((annualSavingsIncVat / monthlyIncVat).toFixed(2)) : 0;
+  const breakEvenMonth =
+    monthlyUnitPriceExVat > 0
+      ? Math.ceil((yearlyUnitPriceExVat * 12) / monthlyUnitPriceExVat)
+      : 12;
+
+  return {
+    id: monthlyPkg.id,
+    localizedName: monthlyPkg.name[locale],
+    locale,
+    currency: monthlyPkg.currency,
+    currencySymbol: monthlyPkg.currencySymbol,
+    taxRatePct,
+    monthlyUnitPriceExVat,
+    yearlyUnitPriceExVat,
+    monthlyAnnualTotalIncVat,
+    yearlyAnnualTotalIncVat,
+    annualSavingsIncVat,
+    annualDiscountPct: yearlyPkg.annualDiscountPct,
+    effectiveFreeMonths,
+    breakEvenMonth,
   };
 }

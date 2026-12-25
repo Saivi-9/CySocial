@@ -158,6 +158,25 @@ export interface PackageAnnualComparison {
   breakEvenMonth: number;
 }
 
+export interface PackagePostEfficiencyRow {
+  id: AgencyPackageDefinition["id"];
+  localizedName: string;
+  effectiveMonthlyPrice: number;
+  monthlyPostsLimit: number | null;
+  socialAccountsLimit: number | null;
+  costPerMonthlyPost: number | null;
+  costPerSocialAccount: number | null;
+}
+
+export interface PackagePostEfficiencyResult {
+  billing: BillingCycle;
+  locale: SupportedLocale;
+  currency: "TRY";
+  currencySymbol: "₺";
+  bestCostPerPostId: AgencyPackageDefinition["id"] | null;
+  packages: PackagePostEfficiencyRow[];
+}
+
 const SUPPORTED_PACKAGE_LOCALES: readonly SupportedLocale[] = ["tr", "en", "ru", "ar"];
 
 export const AGENCY_PACKAGES: readonly AgencyPackageDefinition[] = [
@@ -679,5 +698,45 @@ export function estimateAnnualPlanComparison(options: {
     annualDiscountPct: yearlyPkg.annualDiscountPct,
     effectiveFreeMonths,
     breakEvenMonth,
+  };
+}
+
+/** Rank agency packages by cost per monthly post and cost per social account. */
+export function evaluatePackagePostEfficiency(options?: {
+  billing?: unknown;
+  locale?: unknown;
+}): PackagePostEfficiencyResult {
+  const billing = normalizeBillingCycle(options?.billing);
+  const locale = normalizePackageLocale(options?.locale);
+  const { packages } = listPackages({ billing });
+
+  const rows: PackagePostEfficiencyRow[] = packages.map((pkg) => ({
+    id: pkg.id,
+    localizedName: pkg.name[locale],
+    effectiveMonthlyPrice: pkg.effectiveMonthlyPrice,
+    monthlyPostsLimit: pkg.monthlyPostsLimit,
+    socialAccountsLimit: pkg.socialAccountsLimit,
+    costPerMonthlyPost:
+      pkg.monthlyPostsLimit && pkg.monthlyPostsLimit > 0
+        ? Number((pkg.effectiveMonthlyPrice / pkg.monthlyPostsLimit).toFixed(2))
+        : null,
+    costPerSocialAccount:
+      pkg.socialAccountsLimit && pkg.socialAccountsLimit > 0
+        ? Number((pkg.effectiveMonthlyPrice / pkg.socialAccountsLimit).toFixed(2))
+        : null,
+  }));
+
+  const cappedRows = rows.filter((row) => row.costPerMonthlyPost !== null);
+  const bestCostPerPost = cappedRows.sort(
+    (a, b) => (a.costPerMonthlyPost ?? Infinity) - (b.costPerMonthlyPost ?? Infinity),
+  )[0];
+
+  return {
+    billing,
+    locale,
+    currency: "TRY",
+    currencySymbol: "₺",
+    bestCostPerPostId: bestCostPerPost ? bestCostPerPost.id : null,
+    packages: rows,
   };
 }

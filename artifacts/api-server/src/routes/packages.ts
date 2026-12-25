@@ -6,6 +6,7 @@ import {
   estimateCampaignBudget,
   estimatePackageBundle,
   estimatePackageUpgrade,
+  evaluatePackagePostEfficiency,
   getPackageById,
   listPackages,
   recommendPackage,
@@ -139,6 +140,18 @@ router.get("/packages/annual-comparison", (req, res) => {
   res.json({
     agency: "CySocial",
     comparison,
+  });
+});
+
+router.get("/packages/post-efficiency", (req, res) => {
+  const efficiency = evaluatePackagePostEfficiency({
+    billing: req.query.billing,
+    locale: req.query.locale,
+  });
+
+  res.json({
+    agency: "CySocial",
+    ...efficiency,
   });
 });
 

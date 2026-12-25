@@ -7,6 +7,7 @@ import {
   estimateCampaignBudget,
   estimatePackageBundle,
   estimatePackageUpgrade,
+  evaluatePackagePostEfficiency,
   getPackageById,
   listPackages,
   normalizeBillingCycle,
@@ -342,4 +343,22 @@ test("estimateAnnualPlanComparison compares 12-month monthly vs yearly billing w
   assert.equal(starterNoTax.effectiveFreeMonths, 3.6);
 
   assert.equal(estimateAnnualPlanComparison({ id: "missing" }), null);
+});
+
+test("evaluatePackagePostEfficiency computes cost per monthly post and account efficiency", () => {
+  const yearlyEn = evaluatePackagePostEfficiency({ billing: "yearly", locale: "en" });
+  assert.equal(yearlyEn.billing, "yearly");
+  assert.equal(yearlyEn.locale, "en");
+  assert.equal(yearlyEn.bestCostPerPostId, "growth");
+  assert.equal(yearlyEn.packages.length, 3);
+
+  const starter = yearlyEn.packages.find((row) => row.id === "starter");
+  const growth = yearlyEn.packages.find((row) => row.id === "growth");
+  const enterprise = yearlyEn.packages.find((row) => row.id === "enterprise");
+  assert.equal(starter?.costPerMonthlyPost, 87.5);
+  assert.equal(starter?.costPerSocialAccount, 525);
+  assert.equal(growth?.costPerMonthlyPost, 81.67);
+  assert.equal(growth?.costPerSocialAccount, 612.5);
+  assert.equal(enterprise?.costPerMonthlyPost, null);
+  assert.equal(enterprise?.costPerSocialAccount, null);
 });

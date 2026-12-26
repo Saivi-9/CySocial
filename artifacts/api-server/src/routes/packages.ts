@@ -6,6 +6,7 @@ import {
   estimateCampaignBudget,
   estimatePackageBundle,
   estimatePackageUpgrade,
+  evaluatePackageAccountCapacity,
   evaluatePackagePostEfficiency,
   getPackageById,
   listPackages,
@@ -152,6 +153,20 @@ router.get("/packages/post-efficiency", (req, res) => {
   res.json({
     agency: "CySocial",
     ...efficiency,
+  });
+});
+
+router.get("/packages/account-capacity", (req, res) => {
+  const capacity = evaluatePackageAccountCapacity({
+    accountsNeeded: req.query.accountsNeeded,
+    monthlyPostsNeeded: req.query.monthlyPostsNeeded,
+    billing: req.query.billing,
+    locale: req.query.locale,
+  });
+
+  res.json({
+    agency: "CySocial",
+    ...capacity,
   });
 });
 

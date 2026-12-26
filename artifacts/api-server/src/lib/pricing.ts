@@ -177,6 +177,27 @@ export interface PackagePostEfficiencyResult {
   packages: PackagePostEfficiencyRow[];
 }
 
+export interface PackageCapacityFitRow {
+  id: AgencyPackageDefinition["id"];
+  localizedName: string;
+  effectiveMonthlyPrice: number;
+  fitsAccounts: boolean;
+  fitsPosts: boolean;
+  fitsAllRequirements: boolean;
+  accountUtilizationPct: number | null;
+  postUtilizationPct: number | null;
+}
+
+export interface PackageCapacityEvaluation {
+  billing: BillingCycle;
+  locale: SupportedLocale;
+  accountsNeeded: number;
+  monthlyPostsNeeded: number;
+  recommendedPackageId: AgencyPackageDefinition["id"];
+  fitsAnyCappedTier: boolean;
+  packages: PackageCapacityFitRow[];
+}
+
 const SUPPORTED_PACKAGE_LOCALES: readonly SupportedLocale[] = ["tr", "en", "ru", "ar"];
 
 export const AGENCY_PACKAGES: readonly AgencyPackageDefinition[] = [
@@ -737,6 +758,63 @@ export function evaluatePackagePostEfficiency(options?: {
     currency: "TRY",
     currencySymbol: "₺",
     bestCostPerPostId: bestCostPerPost ? bestCostPerPost.id : null,
+    packages: rows,
+  };
+}
+
+/** Evaluate account and monthly post capacity utilization across CySocial agency tiers. */
+export function evaluatePackageAccountCapacity(options?: {
+  accountsNeeded?: unknown;
+  monthlyPostsNeeded?: unknown;
+  billing?: unknown;
+  locale?: unknown;
+}): PackageCapacityEvaluation {
+  const billing = normalizeBillingCycle(options?.billing);
+  const locale = normalizePackageLocale(options?.locale);
+  const rawAccounts = Number(options?.accountsNeeded ?? 1);
+  const rawPosts = Number(options?.monthlyPostsNeeded ?? 8);
+  const accountsNeeded = Number.isFinite(rawAccounts) && rawAccounts > 0 ? Math.floor(rawAccounts) : 1;
+  const monthlyPostsNeeded =
+    Number.isFinite(rawPosts) && rawPosts > 0 ? Math.floor(rawPosts) : 1;
+
+  const { packages } = listPackages({ billing });
+  const rows: PackageCapacityFitRow[] = packages.map((pkg) => {
+    const fitsAccounts =
+      pkg.socialAccountsLimit === null || accountsNeeded <= pkg.socialAccountsLimit;
+    const fitsPosts =
+      pkg.monthlyPostsLimit === null || monthlyPostsNeeded <= pkg.monthlyPostsLimit;
+    return {
+      id: pkg.id,
+      localizedName: pkg.name[locale],
+      effectiveMonthlyPrice: pkg.effectiveMonthlyPrice,
+      fitsAccounts,
+      fitsPosts,
+      fitsAllRequirements: fitsAccounts && fitsPosts,
+      accountUtilizationPct:
+        pkg.socialAccountsLimit && pkg.socialAccountsLimit > 0
+          ? Number(((accountsNeeded / pkg.socialAccountsLimit) * 100).toFixed(1))
+          : null,
+      postUtilizationPct:
+        pkg.monthlyPostsLimit && pkg.monthlyPostsLimit > 0
+          ? Number(((monthlyPostsNeeded / pkg.monthlyPostsLimit) * 100).toFixed(1))
+          : null,
+    };
+  });
+
+  const bestFit =
+    rows.find((row) => row.fitsAllRequirements) ??
+    rows[rows.length - 1];
+  const fitsAnyCappedTier = rows.some(
+    (row) => row.id !== "enterprise" && row.fitsAllRequirements,
+  );
+
+  return {
+    billing,
+    locale,
+    accountsNeeded,
+    monthlyPostsNeeded,
+    recommendedPackageId: bestFit.id,
+    fitsAnyCappedTier,
     packages: rows,
   };
 }

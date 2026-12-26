@@ -7,6 +7,7 @@ import {
   estimateCampaignBudget,
   estimatePackageBundle,
   estimatePackageUpgrade,
+  evaluatePackageAccountCapacity,
   evaluatePackagePostEfficiency,
   getPackageById,
   listPackages,
@@ -361,4 +362,33 @@ test("evaluatePackagePostEfficiency computes cost per monthly post and account e
   assert.equal(growth?.costPerSocialAccount, 612.5);
   assert.equal(enterprise?.costPerMonthlyPost, null);
   assert.equal(enterprise?.costPerSocialAccount, null);
+});
+
+test("evaluatePackageAccountCapacity evaluates social account and monthly post fit across tiers", () => {
+  const starterFit = evaluatePackageAccountCapacity({
+    accountsNeeded: 2,
+    monthlyPostsNeeded: 10,
+    billing: "monthly",
+    locale: "en",
+  });
+  assert.equal(starterFit.recommendedPackageId, "starter");
+  assert.equal(starterFit.fitsAnyCappedTier, true);
+
+  const growthFit = evaluatePackageAccountCapacity({
+    accountsNeeded: 4,
+    monthlyPostsNeeded: 24,
+    billing: "yearly",
+    locale: "en",
+  });
+  assert.equal(growthFit.recommendedPackageId, "growth");
+  assert.equal(growthFit.fitsAnyCappedTier, true);
+
+  const enterpriseFallback = evaluatePackageAccountCapacity({
+    accountsNeeded: 12,
+    monthlyPostsNeeded: 80,
+    billing: "monthly",
+    locale: "en",
+  });
+  assert.equal(enterpriseFallback.recommendedPackageId, "enterprise");
+  assert.equal(enterpriseFallback.fitsAnyCappedTier, false);
 });

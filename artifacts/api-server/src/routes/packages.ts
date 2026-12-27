@@ -5,6 +5,7 @@ import {
   estimateAnnualPlanComparison,
   estimateCampaignBudget,
   estimatePackageBundle,
+  estimatePackageMonthlyOverage,
   estimatePackageUpgrade,
   evaluatePackageAccountCapacity,
   evaluatePackagePostEfficiency,
@@ -167,6 +168,25 @@ router.get("/packages/account-capacity", (req, res) => {
   res.json({
     agency: "CySocial",
     ...capacity,
+  });
+});
+
+router.get("/packages/overage-projection", (req, res) => {
+  const projection = estimatePackageMonthlyOverage({
+    id: req.query.id,
+    accountsNeeded: req.query.accountsNeeded,
+    monthlyPostsNeeded: req.query.monthlyPostsNeeded,
+    billing: req.query.billing,
+    locale: req.query.locale,
+  });
+  if (!projection) {
+    res.status(404).json({ error: "Package not found", id: String(req.query.id ?? "") });
+    return;
+  }
+
+  res.json({
+    agency: "CySocial",
+    ...projection,
   });
 });
 

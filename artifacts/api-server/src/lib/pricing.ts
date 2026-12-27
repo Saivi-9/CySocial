@@ -198,6 +198,20 @@ export interface PackageCapacityEvaluation {
   packages: PackageCapacityFitRow[];
 }
 
+export interface PackageOverageProjection {
+  id: AgencyPackageDefinition["id"];
+  localizedName: string;
+  billing: BillingCycle;
+  locale: SupportedLocale;
+  accountsNeeded: number;
+  monthlyPostsNeeded: number;
+  accountOverage: number;
+  postOverage: number;
+  exceedsTierLimits: boolean;
+  recommendedTierId: AgencyPackageDefinition["id"];
+  recommendedAction: "stay" | "upgrade" | "unlimited-fit";
+}
+
 const SUPPORTED_PACKAGE_LOCALES: readonly SupportedLocale[] = ["tr", "en", "ru", "ar"];
 
 export const AGENCY_PACKAGES: readonly AgencyPackageDefinition[] = [
@@ -816,5 +830,60 @@ export function evaluatePackageAccountCapacity(options?: {
     recommendedPackageId: bestFit.id,
     fitsAnyCappedTier,
     packages: rows,
+  };
+}
+
+/** Project social-account and monthly-post overages for a chosen package and recommend an action. */
+export function estimatePackageMonthlyOverage(options?: {
+  id?: unknown;
+  accountsNeeded?: unknown;
+  monthlyPostsNeeded?: unknown;
+  billing?: unknown;
+  locale?: unknown;
+}): PackageOverageProjection | null {
+  const normalizedId = typeof options?.id === "string" ? options.id.trim().toLowerCase() : "starter";
+  const pkg = getPackageById(normalizedId, options?.billing);
+  if (!pkg) return null;
+
+  const billing = pkg.billing;
+  const locale = normalizePackageLocale(options?.locale);
+  const rawAccounts = Number(options?.accountsNeeded ?? 1);
+  const rawPosts = Number(options?.monthlyPostsNeeded ?? 8);
+  const accountsNeeded = Number.isFinite(rawAccounts) && rawAccounts > 0 ? Math.floor(rawAccounts) : 1;
+  const monthlyPostsNeeded =
+    Number.isFinite(rawPosts) && rawPosts > 0 ? Math.floor(rawPosts) : 1;
+
+  const accountOverage =
+    pkg.socialAccountsLimit !== null ? Math.max(0, accountsNeeded - pkg.socialAccountsLimit) : 0;
+  const postOverage =
+    pkg.monthlyPostsLimit !== null ? Math.max(0, monthlyPostsNeeded - pkg.monthlyPostsLimit) : 0;
+  const exceedsTierLimits = accountOverage > 0 || postOverage > 0;
+
+  const capacity = evaluatePackageAccountCapacity({
+    accountsNeeded,
+    monthlyPostsNeeded,
+    billing,
+    locale,
+  });
+
+  const recommendedAction: PackageOverageProjection["recommendedAction"] =
+    pkg.id === "enterprise"
+      ? "unlimited-fit"
+      : exceedsTierLimits
+        ? "upgrade"
+        : "stay";
+
+  return {
+    id: pkg.id,
+    localizedName: pkg.name[locale],
+    billing,
+    locale,
+    accountsNeeded,
+    monthlyPostsNeeded,
+    accountOverage,
+    postOverage,
+    exceedsTierLimits,
+    recommendedTierId: exceedsTierLimits ? capacity.recommendedPackageId : pkg.id,
+    recommendedAction,
   };
 }

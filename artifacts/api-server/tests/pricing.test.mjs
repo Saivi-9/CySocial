@@ -6,6 +6,7 @@ import {
   estimateAnnualPlanComparison,
   estimateCampaignBudget,
   estimatePackageBundle,
+  estimatePackageMonthlyOverage,
   estimatePackageUpgrade,
   evaluatePackageAccountCapacity,
   evaluatePackagePostEfficiency,
@@ -391,4 +392,35 @@ test("evaluatePackageAccountCapacity evaluates social account and monthly post f
   });
   assert.equal(enterpriseFallback.recommendedPackageId, "enterprise");
   assert.equal(enterpriseFallback.fitsAnyCappedTier, false);
+});
+
+test("estimatePackageMonthlyOverage projects account/post overflow and upgrade path", () => {
+  const withinStarter = estimatePackageMonthlyOverage({
+    id: "starter",
+    accountsNeeded: 2,
+    monthlyPostsNeeded: 10,
+    billing: "monthly",
+    locale: "en",
+  });
+  assert.ok(withinStarter);
+  assert.equal(withinStarter.exceedsTierLimits, false);
+  assert.equal(withinStarter.accountOverage, 0);
+  assert.equal(withinStarter.postOverage, 0);
+  assert.equal(withinStarter.recommendedAction, "stay");
+
+  const starterOverflow = estimatePackageMonthlyOverage({
+    id: "starter",
+    accountsNeeded: 3,
+    monthlyPostsNeeded: 20,
+    billing: "yearly",
+    locale: "en",
+  });
+  assert.ok(starterOverflow);
+  assert.equal(starterOverflow.exceedsTierLimits, true);
+  assert.equal(starterOverflow.accountOverage, 1);
+  assert.equal(starterOverflow.postOverage, 8);
+  assert.equal(starterOverflow.recommendedAction, "upgrade");
+  assert.equal(starterOverflow.recommendedTierId, "growth");
+
+  assert.equal(estimatePackageMonthlyOverage({ id: "unknown" }), null);
 });
